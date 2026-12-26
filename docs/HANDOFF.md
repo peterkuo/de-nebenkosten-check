@@ -37,7 +37,17 @@ node tools/preview.mjs
 - 本機路徑：`C:\projects\webApp\de-nebenkosten-check`
 - GitHub 儲存庫：`peterkuo/de-nebenkosten-check`（`main` 分支、公開、`main` 根目錄為 GitHub Pages 來源）
 - 正式網址：`https://peterkuo.github.io/de-nebenkosten-check/`
-- 公開清單 `webApps`：首次上線透過 `publish-app.mjs de-nebenkosten-check --publish --queue` 投遞至 `directory_queue`，待 `webApps` 專屬窗口以 `flush` 收錄並加上 `data-region="DE"` 與 `Beta` 標記。
+- 發布狀態：`v001 · Beta` 已推送至 `origin/main`（程式交付提交 `4b3b2292c8a2548df76249a5d8176150225ae5bc`），GitHub Pages 部署成功（Deployment `8855503748`，`state: success`，`2026-12-26T03:53:19Z`；本機網路出站連線 `peterkuo.github.io:443` 逾時，線上頁面內容以 GitHub Pages 部署回報為準，實際實機瀏覽待外部網路核對）。
+- 本機清單：`catalog.local` 已登記 `de-nebenkosten-check: "Nebenkosten-Prüfer (DE)"`。
+- 公開清單 `webApps`：已透過 `publish-app.mjs de-nebenkosten-check --publish --queue` 投遞至 `directory_queue`（`id: 186`，`status: pending`），待 `webApps` 專屬窗口執行 `flush` 收錄並加上 `data-region="DE"` 與 `Beta` 標記。
+
+## 已測項目與結果
+
+- `node tools/prepare-preview.mjs`：PASS（產出 `v001` 與 `offline.html`）
+- `node --test tools/verify.mjs`：PASS（19/19 全部通過，含 BGB § 556 期限、BetrKV 分類與 Widerspruch 產出測試）
+- `node ..\webapp-kit\tools\stability-lint.mjs de-nebenkosten-check --strict`：PASS（0 error, 0 warn）
+- `node ..\webapp-kit\tools\stability-smoke.mjs de-nebenkosten-check`：PASS（5/5 gates）
+- 無頭 Edge CDP 實測（桌機 `1280×800` 與手機 `390×844`）：40 個可見互動控件通過 `elementFromPoint` 遮擋與最小觸控尺寸檢查、0 水平溢位、0 `console.error`/`pageerror`、範例載入→新增→重設 Undo→`de`/`en` 切換→「？」彈窗→重整持久化→`file://offline.html` 互動全數通過。
 
 ## 已知限制與下一步
 
