@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="Nebenkosten-Prüfer (DE) — Audits German Nebenkostenabrechnung against BGB § 556 & BetrKV and drafts a formal Widerspruch objection letter. 100% local & offline.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nebenkosten-Prüfer (DE)">
+  <meta property="og:description" content="Audit German utility bills (Nebenkostenabrechnung) against § 556 BGB & BetrKV and draft a formal Widerspruch offline.">
+  <title>Nebenkosten-Prüfer</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <main>
+    <header class="app-header">
+      <div class="title-block">
+        <strong id="appTitle" data-text="appName">Nebenkosten-Prüfer</strong>
+        <small class="release-meta" dir="ltr"><span id="version"></span><span class="beta-tag"> · Beta</span> <span class="author-tag">by TaiOne</span></small>
+      </div>
+      <div class="header-controls">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <section class="utility-bar" aria-label="Quick actions">
+      <span class="region-pill" dir="ltr" data-text="regionBadge">DE · § 556 BGB / BetrKV</span>
+      <div class="utility-actions">
+        <button id="loadSample" type="button" class="btn-secondary" data-text="loadSample">Beispiel laden</button>
+        <button id="reset" type="button" class="btn-ghost" data-text="clear">Zurücksetzen</button>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <div class="panel-inputs">
+        <section class="card" aria-labelledby="datesHeading">
+          <h2 id="datesHeading" data-text="datesSectionTitle">1. Fristen &amp; Betrag (§ 556 BGB)</h2>
+          <div class="field-row two-col">
+            <label class="field">
+              <span data-text="periodStartLabel">Abrechnungszeitraum von</span>
+              <input id="periodStart" type="date">
+            </label>
+            <label class="field">
+              <span data-text="periodEndLabel">bis</span>
+              <input id="periodEnd" type="date">
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field">
+              <span data-text="receivedDateLabel">Erhalten am (Zugang)</span>
+              <input id="receivedDate" type="date">
+            </label>
+            <label class="field">
+              <span data-text="claimedBalanceLabel">Nachzahlung (+) / Guthaben (−) €</span>
+              <input id="claimedBalance" type="number" step="0.01" inputmode="decimal" placeholder="0.00">
+            </label>
+          </div>
+          <p class="field-hint" data-text="claimedBalanceHint"></p>
+          <div id="deadlineQuickHint" class="inline-notice" role="status"></div>
+        </section>
+
+        <section class="card" aria-labelledby="itemsHeading">
+          <h2 id="itemsHeading" data-text="itemsSectionTitle">2. Kostenpositionen prüfen (§ 2 BetrKV)</h2>
+          <div class="add-item-form">
+            <label class="field field-grow">
+              <span data-text="itemNameLabel">Position / Bezeichnung</span>
+              <input id="itemName" type="text" maxlength="120" autocomplete="off" placeholder="z. B. Hausverwaltung, Reparatur">
+            </label>
+            <div class="field-row item-subrow">
+              <label class="field field-amount">
+                <span data-text="itemAmountLabel">Ihr Anteil (€)</span>
+                <input id="itemAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+              </label>
+              <label class="field field-status">
+                <span data-text="itemStatusLabel">Einstufung</span>
+                <select id="itemStatus">
+                  <option value="auto" data-text="statusAuto">Automatisch erkennen</option>
+                  <option value="non_transferable" data-text="statusNonTransferable">Nicht umlagefähig</option>
+                  <option value="check_required" data-text="statusCheck">Prüfbedarf</option>
+                  <option value="transferable" data-text="statusTransferable">Umlagefähig (§ 2 BetrKV)</option>
+                </select>
+              </label>
+              <button id="addItem" type="button" class="btn-secondary btn-add" data-text="addItem">+ Position</button>
+            </div>
+          </div>
+          <div id="autoClassifyHint" class="classify-hint" role="status"></div>
+
+          <div class="quick-chips">
+            <span class="chips-label" data-text="quickFlagsLabel">Häufige Fehler schnell hinzufügen:</span>
+            <div class="chip-row">
+              <button id="chipAdmin" type="button" class="chip" data-text="chipAdmin">+ Verwaltung</button>
+              <button id="chipRepair" type="button" class="chip" data-text="chipRepair">+ Reparatur</button>
+              <button id="chipReserve" type="button" class="chip" data-text="chipReserve">+ Rücklage</button>
+              <button id="chipOther" type="button" class="chip" data-text="chipOther">+ Sonstige</button>
+              <button id="chipCable" type="button" class="chip" data-text="chipCable">+ Kabel-TV</button>
+            </div>
+          </div>
+
+          <p id="itemsEmpty" class="empty-hint" data-text="itemsEmpty"></p>
+          <ul id="itemsList" class="items-list" aria-live="polite"></ul>
+        </section>
+      </div>
+
+      <div class="panel-audit">
+        <section class="card card-audit" aria-labelledby="auditHeading">
+          <div class="card-head-row">
+            <h2 id="auditHeading" data-text="auditSectionTitle">3. Prüfergebnis &amp; Einsparung</h2>
+            <span id="verdictBadge" class="status-badge neutral">—</span>
+          </div>
+          <p id="verdictText" class="verdict-text"></p>
+
+          <dl class="ledger">
+            <div class="ledger-row">
+              <dt data-text="ledgerClaimed">Gefordert / Guthaben laut Abrechnung</dt>
+              <dd id="sumClaimed" dir="ltr">0,00 €</dd>
+            </div>
+            <div class="ledger-row ledger-deduct">
+              <dt data-text="ledgerInvalid">Nicht umlagefähige Posten (BetrKV)</dt>
+              <dd id="sumInvalid" dir="ltr">0,00 €</dd>
+            </div>
+            <div class="ledger-row ledger-deduct">
+              <dt data-text="ledgerExpired">Verfristete Nachforderung (§ 556 BGB)</dt>
+              <dd id="sumExpired" dir="ltr">0,00 €</dd>
+            </div>
+            <div class="ledger-row ledger-total">
+              <dt data-text="ledgerAdjusted">Bereinigter Betrag</dt>
+              <dd id="sumAdjusted" dir="ltr">0,00 €</dd>
+            </div>
+          </dl>
+
+          <ul id="findingsList" class="findings-list"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="letterHeading">
+          <h2 id="letterHeading" data-text="letterSectionTitle">4. Widerspruch-Entwurf (BGB / BetrKV)</h2>
+          <details id="letterDetails" class="letter-details">
+            <summary data-text="letterDetailsSummary">Absender-, Vermieterdaten &amp; Vorbehalt ergänzen (optional)</summary>
+            <div class="details-body">
+              <div class="field-row two-col">
+                <label class="field">
+                  <span data-text="tenantNameLabel">Ihr Name</span>
+                  <input id="tenantName" type="text" maxlength="100" autocomplete="name">
+                </label>
+                <label class="field">
+                  <span data-text="landlordNameLabel">Vermieter / Hausverwaltung</span>
+                  <input id="landlordName" type="text" maxlength="100">
+                </label>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span data-text="tenantAddressLabel">Ihre Anschrift</span>
+                  <input id="tenantAddress" type="text" maxlength="140">
+                </label>
+                <label class="field">
+                  <span data-text="landlordAddressLabel">Anschrift Vermieter</span>
+                  <input id="landlordAddress" type="text" maxlength="140">
+                </label>
+              </div>
+              <label class="field">
+                <span data-text="propertyAddressLabel">Mietobjekt (falls abweichend)</span>
+                <input id="propertyAddress" type="text" maxlength="140">
+              </label>
+              <label class="checkbox-field">
+                <input id="paidUnderReserve" type="checkbox" checked>
+                <span data-text="paidUnderReserveLabel">Zahlung erfolgt nur unter Vorbehalt der Rückforderung</span>
+              </label>
+            </div>
+          </details>
+
+          <label class="field">
+            <span data-text="letterPreviewLabel">Bearbeitbarer Widerspruchstext</span>
+            <textarea id="letterPreview" rows="12" spellcheck="false"></textarea>
+          </label>
+
+          <div class="letter-actions">
+            <button id="copyLetter" type="button" class="btn-primary" data-text="copyLetter">Widerspruch kopieren</button>
+            <button id="downloadLetter" type="button" class="btn-secondary" data-text="downloadLetter">Als .txt laden</button>
+            <button id="shareSummary" type="button" class="btn-secondary" data-text="shareSummary">Ergebnis teilen</button>
+          </div>
+          <p class="disclaimer" data-text="disclaimer"></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Hilfe &amp; Rechtliches</h2>
+      <button id="close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
+    </form>
+    <div class="guide-sections">
+      <p data-html="guideIntro"></p>
+      <p data-html="guideDeadlines"></p>
+      <p data-html="guideBetrKV"></p>
+      <p data-html="guidePrivacy"></p>
+      <p data-html="guideDisclaimer"></p>
+    </div>
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Updates suchen und installieren</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="de-nebenkosten-check.html">
+      <span data-text="download">HTML für die Offline-Nutzung laden</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Versionsverlauf</summary>
+      <div class="current-version"><span data-text="pastCurrent">Aktuelle Version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Alle Versionen anzeigen</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=de-nebenkosten-check&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Problem melden / Vorschlag / Wunsch</a>
+        <a id="otherApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="otherApps">Weitere Apps von TaiOne ansehen ↗</a>
+        <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndo" type="button" hidden data-text="undo">Rückgängig</button>
+  </div>
+</body>
+</html>
