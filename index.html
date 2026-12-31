@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html data-region="DE" lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,6 +16,8 @@
   <link rel="apple-touch-icon" href="./icons/app-180.png">
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
+  <script defer src="./calc-kit.js"></script>
+  <script defer src="./calc-descriptor.js"></script>
   <script defer src="./locales.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
@@ -31,7 +33,7 @@
         <small class="release-meta" dir="ltr"><span id="version"></span><span class="beta-tag"> · Beta</span> <span class="author-tag">by TaiOne</span></small>
       </div>
       <div class="header-controls">
-        <select id="language" aria-label="Language"></select>
+
         <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
       </div>
     </header>
@@ -44,6 +46,8 @@
       </div>
     </section>
 
+    <div id="lawReviewBanner" class="review-banner" role="status" hidden></div>
+
     <div class="workspace-grid">
       <div class="panel-inputs">
         <section class="card" aria-labelledby="datesHeading">
@@ -51,23 +55,26 @@
           <div class="field-row two-col">
             <label class="field">
               <span data-text="periodStartLabel">Abrechnungszeitraum von</span>
-              <input id="periodStart" type="date">
+              <input id="periodStart" type="date" size="1">
             </label>
             <label class="field">
               <span data-text="periodEndLabel">bis</span>
-              <input id="periodEnd" type="date">
+              <input id="periodEnd" type="date" size="1">
             </label>
           </div>
+          <small id="periodWarning" class="field-warning" role="alert" hidden></small>
           <div class="field-row two-col">
             <label class="field">
               <span data-text="receivedDateLabel">Erhalten am (Zugang)</span>
-              <input id="receivedDate" type="date">
+              <input id="receivedDate" type="date" size="1">
             </label>
             <label class="field">
               <span data-text="claimedBalanceLabel">Nachzahlung (+) / Guthaben (−) €</span>
-              <input id="claimedBalance" type="number" step="0.01" inputmode="decimal" placeholder="0.00">
+              <input id="claimedBalance" type="number" step="0.01" inputmode="decimal" size="1" placeholder="0.00">
             </label>
           </div>
+          <small id="receivedWarning" class="field-warning" role="alert" hidden></small>
+          <small id="balanceWarning" class="field-warning" role="alert" hidden></small>
           <p class="field-hint" data-text="claimedBalanceHint"></p>
           <div id="deadlineQuickHint" class="inline-notice" role="status"></div>
         </section>
@@ -77,12 +84,12 @@
           <div class="add-item-form">
             <label class="field field-grow">
               <span data-text="itemNameLabel">Position / Bezeichnung</span>
-              <input id="itemName" type="text" maxlength="120" autocomplete="off" placeholder="z. B. Hausverwaltung, Reparatur">
+              <input id="itemName" type="text" maxlength="120" autocomplete="off" size="1" placeholder="z. B. Hausverwaltung, Reparatur">
             </label>
             <div class="field-row item-subrow">
               <label class="field field-amount">
                 <span data-text="itemAmountLabel">Ihr Anteil (€)</span>
-                <input id="itemAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+                <input id="itemAmount" type="number" min="0" step="0.01" inputmode="decimal" size="1" placeholder="0.00">
               </label>
               <label class="field field-status">
                 <span data-text="itemStatusLabel">Einstufung</span>
@@ -190,6 +197,13 @@
             <button id="downloadLetter" type="button" class="btn-secondary" data-text="downloadLetter">Als .txt laden</button>
             <button id="shareSummary" type="button" class="btn-secondary" data-text="shareSummary">Ergebnis teilen</button>
           </div>
+          <div id="copyFallbackBox" class="copy-fallback" hidden>
+            <label class="field">
+              <span data-text="copyFallbackLabel">Text markieren und manuell kopieren:</span>
+              <textarea id="copyFallbackText" rows="5" readonly></textarea>
+            </label>
+            <button id="copyFallbackClose" type="button" class="btn-ghost" data-text="close">Schließen</button>
+          </div>
           <p class="disclaimer" data-text="disclaimer"></p>
         </section>
       </div>
@@ -201,6 +215,7 @@
       <h2 id="guide" data-text="help">Hilfe &amp; Rechtliches</h2>
       <button id="close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
     </form>
+    <select id="language" aria-label="Language"></select>
     <div class="guide-sections">
       <p data-html="guideIntro"></p>
       <p data-html="guideDeadlines"></p>
@@ -233,7 +248,7 @@
       <p data-text="author"></p>
       <div class="footer-links">
         <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=de-nebenkosten-check&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Problem melden / Vorschlag / Wunsch</a>
-        <a id="otherApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="otherApps">Weitere Apps von TaiOne ansehen ↗</a>
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="otherApps">Weitere Apps von TaiOne ansehen ↗</a>
         <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
       </div>
     </footer>

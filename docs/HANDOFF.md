@@ -55,3 +55,29 @@ node tools/preview.mjs
 - 轉正（移除 `Beta` 標記）前須完成 5 角色黑盒假人驗貨（Persona QA）。
 
 - 2026-12-27 (v002): 依 R105/R154 補齊 `[hidden] { display: none !important; }` / `#toast:not(:popover-open):not(.show)` 防護，`stability-lint` 0 錯誤與 `stability-smoke` 8/8 通過。
+
+- 2026-12-29 v003 本機候選修正 DE-NEBENKOSTEN-CHECK-P1-001 倒置的帳期直接寫進異議信。原例、恢復、離線與工具檢查見 T3 wave2 回條。未提交、未發布，待獨立複驗。
+
+- 2026-12-29 v003 本機候選修正 DE-NEBENKOSTEN-CHECK-P1-001 倒置的帳期直接寫進異議信 / DE-NEBENKOSTEN-CHECK-P1-002 缺收件日仍判定準時送達。原例、恢復、離線與工具檢查見 T3 wave2 回條。未提交、未發布，待獨立複驗。
+
+- T3 phase9 v003，本機靜態修正 css-top-gap-double-safe-area、header-language-select、moreapps-id-nonstandard、missing-data-region。網頁與離線測試見 phase9/T3/de-nebenkosten-check.json。LAW_META 與複核提示待查證，未找到原有 reviewDue，未推定日期或更動公式。未提交或發布，待獨立複驗。
+
+## 2027-01-01 `v003` A 軌 `calculator-kit` 同位取代完成
+
+- **單庫自足產物（純 L1 描述檔，`modules: {}`）**：
+  - 新增 `calc-kit.js`、`calc-descriptor.js`、`tools/calculator-kit/descriptor.json`、`tools/calculator-kit/calculator-kit.lock.json`、`tools/calculator-kit/calc-kit.css`、`tools/calculator-kit/runtime/*.mjs`、`tools/oracles/index.json`、`tools/batch-profile.json`、`tools/batch-probes.mjs`。
+  - 已將 `calc-kit.js` 與 `calc-descriptor.js` 接線 `index.html`、`sw.js` 預快取與重建 `offline.html`（`file://offline.html` 實測通過）。
+  - 完整承接既有未提交之 T3 wave2（`P1-001`/`P1-002`）與 phase9（`data-region="DE"`、`#moreApps`、`dialog #language`、`--top-gap: 12px`）修正；並移除 `app.js` 末尾暫時 IIFE 補丁，改由 `calculator-kit` 正規狀態機撤回與恢復。
+- **Parity Matrix 摘要**：
+  - `preserved`：§ 556 BGB 12 個月除斥期與 § 193 BGB 週末順延、最長 12 個月結算期、租客 12 個月異議期、BetrKV § 1–2 / TKG 2024-07 自動分類與 5 快捷紅旗鈕、明細列刪除 Undo、可編輯德文 `Widerspruch` 異議信、`.txt` 下載、非個資分享、`de`/`en` 雙語、`state.v1` 與 `language` 儲存相容。
+  - `improved`：金額運算全數改為 `BigInt` 歐分；匯出 `LAW_META`（`reviewDue: 2027-01-15`，未順延）與過期低調黃條（`#lawReviewBanner`）；剪貼簿雙重拒絕唯讀可選文字框備援（`#copyFallbackBox`）；R161 `@media screen` 版 `[hidden]` 與 R170 `minmax(0, 1fr)` / `size="1"`；手機 `<header>` 壓縮至 `44px`。
+  - `corrected`：
+    - `DE-NEBENKOSTEN-CHECK-P1-001`：倒置或空帳期撤回判定、清空異議信並停用複製／下載／分享，恢復後即時復原。
+    - `DE-NEBENKOSTEN-CHECK-P1-002`：缺收件日時絕不誤判準時送達；收件日早於帳期結束日亦觸發警告與撤回。
+    - `LAW-SPEC.md` § 3.3 守恆與遲到超扣轉 Guthaben：`expiredClaimReduction = (isLate && adjusted > 0) ? adjusted : 0`，`enforceable = adjusted - expiredClaimReduction`（修復舊版在 `isLate && billed > 0 && nonAlloc > 0` 下的帳面不守恆與 Guthaben 被吃掉的缺陷）。
+- **驗收結果（`v003`）**：
+  - `check-law-spec.mjs de-nebenkosten-check --require-r0-verified`：PASS（`R0-VERIFIED`，2 來源、5 spot checks）。
+  - `verify-calc-app.mjs de-nebenkosten-check --require-law-spec --smoke`：PASS（8/8 獨立 Oracles、R230 8/8 probes、`stability-lint --strict` **0 error / 0 warn**、`stability-smoke` **8/8 gates**）。
+  - `node --test tools/verify.mjs`：PASS（19/19，含 `LAW_META`、`P1-001`、`P1-002`、§ 193 BGB 與 Guthaben 守恆斷言）。
+  - 三方對拍（舊 `HEAD:app.js` × `calculator-kit` × 獨立 `Date.UTC`+`BigInt` Oracle）：2,000 組全數符合獨立 Oracle（1,493 完全一致、507 筆確認修復上述 `isLate && billed > 0 && nonAlloc > 0` 舊 Bug、0 退步、0 未決）、6,000 次不變量 0 失敗、2,736 個跨世紀日曆端點 0 失敗、8/8 突變攔截、雙向遷移回退演練 PASS（含損毀 `v2` 保護）。
+  - 雙端隔離無頭 Chrome CDP 實測與截圖自評：桌機 `1280×800`（`hdrH: 44px`, `shRatio: 1.3`, 0 溢位）與手機 `390×844`（`hdrH: 44px`, 0 溢位）、`file://offline.html` 通過；自評 **93 / 100（0 P0 / 0 P1）**。註：轉正摘除 `Beta` 前仍須補跑獨立唯讀評審團 2.1 與 5 角色假人驗貨（`PERSONA-QA`）。

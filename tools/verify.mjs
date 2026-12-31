@@ -42,7 +42,7 @@ test('one portable file with same version and full license', () => {
   assert.ok(html.includes(read('version.js').trim()));
   const stripped = html
     .replace(/<a id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?[^"]*" target="_blank" rel="noopener noreferrer" data-text="feedback">[^<]*<\/a>/g, '')
-    .replace(/<a id="otherApps" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="otherApps">[^<]*<\/a>/g, '');
+    .replace(/<a id="moreApps" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="otherApps">[^<]*<\/a>/g, '');
   assert.doesNotMatch(stripped, /(?:href|src)\s*=|goatcounter|google-site-verification/i);
   assert.match(html, /id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?app=de-nebenkosten-check&amp;lang=en"/);
   assert.doesNotMatch(read('style.css'), /@import\b|url\(/i);
@@ -356,28 +356,32 @@ test('interactive controls with ids in index.html are wired in scripts', () => {
   }
 });
 
-test('BGB § 556 deadline math, BetrKV classifier and Widerspruch generation', () => {
+test('BGB § 556 deadline math, BetrKV classifier, calculator-kit parity and Widerspruch generation', () => {
   const noop = () => {};
   const makeNode = () => ({
-    value: '', textContent: '', innerHTML: '', checked: false, hidden: false,
-    className: '', dataset: {}, options: [{ textContent: '' }],
+    value: '', textContent: '', innerHTML: '', checked: false, hidden: false, disabled: false,
+    className: '', dataset: {}, options: [{ textContent: '' }], validity: { badInput: false },
     classList: { add: noop, remove: noop },
     add(opt) { this.options.push(opt); },
     addEventListener: noop, setAttribute: noop, replaceChildren: noop,
-    append: noop, closest: () => null
+    append: noop, closest: () => null, focus: noop, select: noop
   });
   const nodes = new Map();
   const getEl = id => {
     if (!nodes.has(id)) nodes.set(id, makeNode());
     return nodes.get(id);
   };
+  const CalcKit = createRequire(import.meta.url)('../calc-kit.js');
+  const CalcDescriptor = createRequire(import.meta.url)('../calc-descriptor.js');
   const sandbox = {
-    RELEASE: 'v001',
+    RELEASE: 'v003',
+    CalculatorKit: CalcKit,
+    CalculatorDescriptor: CalcDescriptor,
     messages,
     matchLanguage: createRequire(import.meta.url)('../locales.js').matchLanguage,
     detectLanguage,
     Option: function (t, v) { return { textContent: t, value: v }; },
-    URLSearchParams, URL, Date, Math, Number, String, Boolean, Array, Object, JSON,
+    URLSearchParams, URL, Date, Math, Number, String, Boolean, Array, Object, JSON, BigInt, Intl,
     setTimeout: noop, clearTimeout: noop,
     navigator: { languages: ['de-DE'], language: 'de-DE' },
     location: { protocol: 'https:', search: '', href: 'https://peterkuo.github.io/de-nebenkosten-check/' },
@@ -395,7 +399,13 @@ test('BGB § 556 deadline math, BetrKV classifier and Widerspruch generation', (
       addEventListener: noop
     }
   };
-  runInNewContext(read('app.js'), sandbox);
+  runInNewContext(read('app.js') + '\nthis.LAW_META = LAW_META; this.evaluateAudit = evaluateAudit; this.stateRef = () => state; this.setStateRef = s => { state = s; renderAll(); };', sandbox);
+
+  // 0. LAW_META & single-repo descriptor integrity
+  assert.equal(sandbox.LAW_META.region, 'DE');
+  assert.equal(sandbox.LAW_META.reviewDue, '2027-01-15');
+  assert.deepEqual({ ...sandbox.LAW_META }, { ...CalcDescriptor.LAW_META });
+  assert.equal(CalcDescriptor.id, 'de-nebenkosten-check');
 
   // 1. BetrKV classifier checks
   assert.equal(sandbox.classifyPosition('Hausverwaltung', 'auto', '2024-12-31').effectiveStatus, 'non_transferable');
@@ -411,9 +421,70 @@ test('BGB § 556 deadline math, BetrKV classifier and Widerspruch generation', (
   assert.equal(sandbox.addMonthsIso('2024-02-29', 12), '2025-02-28');
 
   nodes.get('loadSample').onclick();
+  const sampleAudit = sandbox.evaluateAudit();
+  assert.equal(sampleAudit.actionsAllowed, true);
+  assert.equal(sampleAudit.isLate, true);
+  assert.equal(sampleAudit.claimedCents - sampleAudit.invalidSumCents - sampleAudit.expiredClaimReductionCents, sampleAudit.adjustedBalanceCents);
   const letter = nodes.get('letterPreview').value;
   assert.match(letter, /Widerspruch gegen die Betriebskostenabrechnung/);
   assert.match(letter, /§ 556 Abs\. 3 Satz 2–3 BGB/);
   assert.match(letter, /§ 1 Abs\. 2 Nr\. 1 BetrKV/);
   assert.match(letter, /§ 259 BGB/);
+
+  // 3. P1-001: Inverted billing period retracts verdict, letter and disables actions
+  sandbox.setStateRef({
+    ...sandbox.stateRef(),
+    periodStart: '2026-01-01',
+    periodEnd: '2025-12-31',
+    receivedDate: '2026-06-01',
+    claimedBalance: '300.00',
+    items: []
+  });
+  const invAudit = sandbox.evaluateAudit();
+  assert.equal(invAudit.actionsAllowed, false);
+  assert.equal(invAudit.periodInvalid, true);
+  assert.equal(nodes.get('letterPreview').value, '');
+  assert.equal(nodes.get('copyLetter').disabled, true);
+  assert.equal(nodes.get('downloadLetter').disabled, true);
+  assert.equal(nodes.get('shareSummary').disabled, true);
+
+  // 4. P1-002: Missing receipt date never reports on-time delivery
+  sandbox.setStateRef({
+    ...sandbox.stateRef(),
+    periodStart: '2025-01-01',
+    periodEnd: '2025-12-31',
+    receivedDate: '',
+    claimedBalance: '300.00',
+    items: []
+  });
+  assert.equal(nodes.get('deadlineQuickHint').textContent, messages.de.deadlineHintEmpty);
+  assert.equal(nodes.get('copyLetter').disabled, false);
+
+  // 5. § 193 BGB Sunday shift & LAW-SPEC § 3.3 late over-deduction preserves Guthaben
+  sandbox.setStateRef({
+    ...sandbox.stateRef(),
+    periodStart: '2025-02-01',
+    periodEnd: '2026-01-31',
+    receivedDate: '2027-02-01',
+    claimedBalance: '300.00',
+    items: []
+  });
+  const shiftAudit = sandbox.evaluateAudit();
+  assert.equal(shiftAudit.weekendShifted, true);
+  assert.equal(shiftAudit.isLate, false);
+  assert.equal(shiftAudit.adjustedBalanceCents, 30000n);
+
+  sandbox.setStateRef({
+    ...sandbox.stateRef(),
+    periodStart: '2025-01-01',
+    periodEnd: '2025-12-31',
+    receivedDate: '2027-01-05',
+    claimedBalance: '300.00',
+    items: [{ id: 'x1', name: 'Heizungsreparatur', amount: 500, status: 'auto' }]
+  });
+  const guthabenAudit = sandbox.evaluateAudit();
+  assert.equal(guthabenAudit.isLate, true);
+  assert.equal(guthabenAudit.expiredClaimReductionCents, 0n);
+  assert.equal(guthabenAudit.adjustedBalanceCents, -20000n);
+  assert.equal(guthabenAudit.claimedCents - guthabenAudit.invalidSumCents - guthabenAudit.expiredClaimReductionCents, guthabenAudit.adjustedBalanceCents);
 });

@@ -31,7 +31,9 @@
 
 * { box-sizing: border-box; }
 
-[hidden] { display: none !important; }
+@media screen {
+  [hidden] { display: none !important; }
+}
 body {
   margin: 0;
   padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap))
@@ -173,7 +175,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -225,7 +227,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 @media (max-width: 460px) {
   .field-row.two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -308,14 +310,14 @@ textarea {
 
 .item-subrow {
   display: grid;
-  grid-template-columns: minmax(90px, 0.9fr) minmax(130px, 1.4fr) auto;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
   gap: 8px;
   align-items: end;
 }
 
 @media (max-width: 520px) {
   .item-subrow {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .btn-add {
     grid-column: 1 / -1;
@@ -739,5 +741,63 @@ pre {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 600px) {
+  :root { --top-gap: 12px; }
+}
+
+dialog #language { min-height: 44px; max-width: 100%; margin-block: 8px; }
+
+.review-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid #e7d1a5;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.field-warning {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-left: 3px solid var(--danger);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.copy-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+
+.field input { min-width: 0; }
+.ledger-row, .ledger-row dt, .ledger-row dd { min-width: 0; }
+.header-controls button { min-width: 44px; min-height: 44px; }
+@media (max-width: 600px) {
+  .app-header {
+    flex-wrap: nowrap;
+  }
+  .title-block {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .title-block strong {
+    font-size: 1.08rem;
+    line-height: 1.2;
+  }
+  .release-meta {
+    font-size: 0.74rem;
+    line-height: 1.2;
   }
 }

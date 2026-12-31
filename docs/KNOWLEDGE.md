@@ -33,4 +33,5 @@
 
 ## 📥 第四層：近期討論收件區（待壓縮）
 
-（目前無）
+- `2027-01-01`｜`calculator-kit` 純 L1 同位取代完成（`v003`）｜核心計算遷移至單庫自足 `calc-kit.js`＋`calc-descriptor.js`（純 L1 描述檔、`modules: {}`），使用 `1900-01-01` 基準與 `date.tenure`/`date.days` 精確計算閏年跨度與 § 193 BGB 週末順延（無自訂日期插件）。金額全轉 `BigInt` 歐分並修正舊版在 `isLate && billed > 0 && nonAlloc > 0` 下的帳面不守恆與 Guthaben 被吃掉問題（對齊 `docs/LAW-SPEC.md` § 3.3）。`LAW_META` 保留 `reviewDue: 2027-01-15`（未順延）並加上過期黃條與唯讀複製備援框。
+- `2027-01-01`｜`stability-lint` `LAW_META` 靜態解析備註｜`app.js` 不可僅寫 `Object.freeze({ ...CalcDescriptor.LAW_META })`，須同時明列 6 個必要欄位字面值（並由 `verify.mjs` 鎖定與 `CalcDescriptor.LAW_META` 逐欄相等），方能通過 `--strict` 0 警告。

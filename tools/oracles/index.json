@@ -1,0 +1,504 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "de-nebenkosten-check",
+  "cases": [
+    {
+      "id": "DE-NBK-CASE1-ON-TIME-300",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 Satz 2",
+        "docs/LAW-SPEC.md Case 1"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2026-12-31",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "0.00"
+      },
+      "expected": {
+        "periodTooLong": false,
+        "rawDeadlineDaysDelta": "365",
+        "weekendShiftDays": "0",
+        "isLateRaw": false,
+        "isLate": false,
+        "adjustedBalanceCents": "30000",
+        "expiredClaimReductionCents": "0",
+        "enforceableLandlordClaimCents": "30000"
+      },
+      "derivation": [
+        "Period 2025-01-01 to 2025-12-31 is within 12 months (periodTooLong = false)",
+        "12-month deadline after 2025-12-31 is 2026-12-31 (Thursday, no weekend shift)",
+        "Received on 2026-12-31 <= 2026-12-31 -> isLate = false",
+        "Enforceable landlord claim = 300.00 - 0.00 = 300.00 EUR (30000 cents)"
+      ]
+    },
+    {
+      "id": "DE-NBK-CASE2-LATE-NACHZAHLUNG-PRECLUDED",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 Satz 3",
+        "docs/LAW-SPEC.md Case 2"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2027-01-05",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "0.00"
+      },
+      "expected": {
+        "isLateRaw": true,
+        "isLate": true,
+        "adjustedBalanceCents": "30000",
+        "expiredClaimReductionCents": "30000",
+        "enforceableLandlordClaimCents": "0",
+        "totalSavingsCents": "30000"
+      },
+      "derivation": [
+        "12-month deadline after 2025-12-31 ended 2026-12-31 (Thursday)",
+        "Received on 2027-01-05 > 2026-12-31 -> isLate = true",
+        "Positive Nachzahlung of 300.00 EUR is statutorily precluded -> enforceable claim = 0 cents"
+      ]
+    },
+    {
+      "id": "DE-NBK-CASE3-LATE-GUTHABEN-PRESERVED",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 Satz 3",
+        "docs/LAW-SPEC.md Case 3"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2027-01-05",
+        "billedBalanceEur": "-200.00",
+        "nonAllocableCostsBilledEur": "0.00"
+      },
+      "expected": {
+        "isLateRaw": true,
+        "isLate": true,
+        "adjustedBalanceCents": "-20000",
+        "expiredClaimReductionCents": "0",
+        "enforceableLandlordClaimCents": "-20000"
+      },
+      "derivation": [
+        "Received on 2027-01-05 > 2026-12-31 -> isLate = true",
+        "Negative balance (-200.00 EUR) is tenant credit (Guthaben), which remains legally refundable even after landlord deadline",
+        "expiredClaimReductionCents = 0, enforceableLandlordClaimCents = -20000"
+      ]
+    },
+    {
+      "id": "DE-NBK-CASE4-TENANT-OBJECTION-12M",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 Satz 5",
+        "docs/LAW-SPEC.md Case 4"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2026-06-01",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "0.00"
+      },
+      "expected": {
+        "isLate": false,
+        "tenantWindowDaysDelta": "365",
+        "enforceableLandlordClaimCents": "30000"
+      },
+      "derivation": [
+        "Received 2026-06-01; neither remaining 2026 nor 2027 contains Feb 29",
+        "Tenant 12-month objection deadline = 2026-06-01 + 365 days = 2027-06-01"
+      ]
+    },
+    {
+      "id": "DE-NBK-CASE5-NON-ALLOCABLE-DEDUCTION",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S2: BetrKV § 1 Abs. 2",
+        "docs/LAW-SPEC.md Case 5"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2026-06-01",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "150.00"
+      },
+      "expected": {
+        "isLate": false,
+        "adjustedBalanceCents": "15000",
+        "expiredClaimReductionCents": "0",
+        "enforceableLandlordClaimCents": "15000",
+        "totalSavingsCents": "15000"
+      },
+      "derivation": [
+        "Billed Nachzahlung = 300.00 EUR, non-allocable repair/admin = 150.00 EUR",
+        "Adjusted balance = 300.00 - 150.00 = 150.00 EUR (15000 cents)",
+        "Statement received on time (2026-06-01 <= 2026-12-31) -> enforceable = 15000 cents"
+      ]
+    },
+    {
+      "id": "DE-NBK-WEEKEND-193-BGB-SUN-SHIFT",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 & § 193 BGB"
+      ],
+      "input": {
+        "periodStartDate": "2025-02-01",
+        "periodEndDate": "2026-01-31",
+        "statementReceivedDate": "2027-02-01",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "0.00"
+      },
+      "expected": {
+        "rawDeadlineDaysDelta": "365",
+        "rawDeadlineDow": "0",
+        "weekendShiftDays": "1",
+        "effectiveDeadlineDaysDelta": "366",
+        "isLateRaw": true,
+        "isLate": false,
+        "enforceableClaimRawCents": "0",
+        "enforceableLandlordClaimCents": "30000"
+      },
+      "derivation": [
+        "Period ends 2026-01-31 (Saturday, dow=6); raw 12-month deadline = 2027-01-31 (Sunday, dow=0)",
+        "Under § 193 BGB Sunday shifts +1 day to Monday 2027-02-01 (effectiveDeadlineDaysDelta = 366)",
+        "Received 2027-02-01 -> isLateRaw = true (pure 12 months), isLate = false (on time under § 193 BGB)"
+      ]
+    },
+    {
+      "id": "DE-NBK-LEAP-FEB29-2024-CLAMP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3",
+        "app.js addMonthsIso('2024-02-29', 12) === '2025-02-28'"
+      ],
+      "input": {
+        "periodStartDate": "2023-03-01",
+        "periodEndDate": "2024-02-29",
+        "statementReceivedDate": "2025-02-28",
+        "billedBalanceEur": "120.50",
+        "nonAllocableCostsBilledEur": "20.50"
+      },
+      "expected": {
+        "periodTooLong": false,
+        "rawDeadlineDaysDelta": "365",
+        "weekendShiftDays": "0",
+        "isLate": false,
+        "adjustedBalanceCents": "10000",
+        "enforceableLandlordClaimCents": "10000"
+      },
+      "derivation": [
+        "Period ends 2024-02-29 (leap day); +12 months clamps to 2025-02-28 (Friday, 365 days later)",
+        "Received 2025-02-28 -> on time (isLate = false)",
+        "Adjusted balance = 120.50 - 20.50 = 100.00 EUR (10000 cents)"
+      ]
+    },
+    {
+      "id": "DE-NBK-LATE-OVERDEDUCT-TURNS-GUTHABEN",
+      "kind": "historical-regression",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "de-bgb556-betrkv-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "S1: BGB § 556 Abs. 3 Satz 3",
+        "S2: BetrKV § 1 Abs. 2",
+        "docs/LAW-SPEC.md § 3.3"
+      ],
+      "input": {
+        "periodStartDate": "2025-01-01",
+        "periodEndDate": "2025-12-31",
+        "statementReceivedDate": "2027-01-05",
+        "billedBalanceEur": "300.00",
+        "nonAllocableCostsBilledEur": "500.00"
+      },
+      "expected": {
+        "isLate": true,
+        "adjustedBalanceCents": "-20000",
+        "expiredClaimReductionCents": "0",
+        "enforceableLandlordClaimCents": "-20000",
+        "totalSavingsCents": "50000"
+      },
+      "derivation": [
+        "Adjusted balance after removing 500.00 EUR non-allocable costs from 300.00 EUR billed = -200.00 EUR (Guthaben)",
+        "Under LAW-SPEC § 3.3, preclusion applies only when isLate AND adjustedBalance > 0",
+        "Therefore tenant refund of -200.00 EUR (-20000 cents) is preserved and expiredClaimReduction = 0 (fixes legacy app.js bug)"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "DE-NBK-AMOUNT-001: Signed EUR cents (dot decimal, no grouping) rejecting comma inflation and malformed input",
+      "digits": 2,
+      "decimal": ".",
+      "allowGrouping": false,
+      "signed": true,
+      "empty": null,
+      "zero": 0,
+      "min": "-10000000000",
+      "max": "10000000000",
+      "grouped": [
+        "1,000",
+        null
+      ],
+      "extra": [
+        [
+          "300.00",
+          30000
+        ],
+        [
+          "-200.50",
+          -20050
+        ],
+        [
+          "1,50",
+          null
+        ],
+        [
+          "65000,50",
+          null
+        ],
+        [
+          "1.234,56",
+          null
+        ],
+        [
+          "1e5",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "billedBalanceField": {
+        "basis": "DE-NBK-FIELD-BAL-001: Invalid billedBalanceEur retracts enforceableLandlordClaimCents and recovers cleanly",
+        "field": "billedBalanceEur",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "valid": [
+          "300.00",
+          30000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "abc",
+            null
+          ],
+          [
+            "1,50",
+            null
+          ],
+          [
+            "-200.00",
+            -20000
+          ],
+          [
+            "0.00",
+            0
+          ],
+          [
+            "300.00",
+            30000
+          ]
+        ]
+      },
+      "periodStartField": {
+        "basis": "DE-NEBENKOSTEN-CHECK-P1-001: Inverted or empty billing period retracts enforceableLandlordClaimCents and recovers cleanly",
+        "field": "periodStartDate",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "valid": [
+          "2025-01-01",
+          30000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "2026-01-01",
+            null
+          ],
+          [
+            "2025-02-30",
+            null
+          ],
+          [
+            "2025-12-31",
+            30000
+          ],
+          [
+            "2025-01-01",
+            30000
+          ]
+        ]
+      },
+      "receivedDateField": {
+        "basis": "DE-NEBENKOSTEN-CHECK-P1-002: Missing, invalid, or pre-periodEnd receipt date retracts deadline verdict",
+        "field": "statementReceivedDate",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "valid": [
+          "2026-06-01",
+          30000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "2025-12-30",
+            null
+          ],
+          [
+            "2026-02-30",
+            null
+          ],
+          [
+            "2027-01-05",
+            0
+          ],
+          [
+            "2026-06-01",
+            30000
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "landlordDeadline12Mo": {
+        "basis": "BGB-556-ABS3-DEADLINE: 2025-12-31 period ends landlord preclusion deadline on 2026-12-31 (Thursday)",
+        "field": "statementReceivedDate",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "before": [
+          "2026-12-30",
+          30000
+        ],
+        "at": [
+          "2026-12-31",
+          30000
+        ],
+        "after": [
+          "2027-01-01",
+          0
+        ]
+      },
+      "weekendShift193Bgb": {
+        "basis": "BGB-193-SUNDAY-SHIFT: 2026-01-31 + 12 months = 2027-01-31 (Sunday) shifts to Monday 2027-02-01",
+        "field": "statementReceivedDate",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "before": [
+          {
+            "periodStartDate": "2025-02-01",
+            "periodEndDate": "2026-01-31",
+            "statementReceivedDate": "2027-01-31"
+          },
+          30000
+        ],
+        "at": [
+          {
+            "periodStartDate": "2025-02-01",
+            "periodEndDate": "2026-01-31",
+            "statementReceivedDate": "2027-02-01"
+          },
+          30000
+        ],
+        "after": [
+          {
+            "periodStartDate": "2025-02-01",
+            "periodEndDate": "2026-01-31",
+            "statementReceivedDate": "2027-02-02"
+          },
+          0
+        ]
+      },
+      "periodMax12Mo": {
+        "basis": "BGB-556-ABS3-S1-MAX12M: Billing period cannot exceed 12 months",
+        "field": "periodEndDate",
+        "outputId": "periodTooLong",
+        "evaluationDate": "2026-06-01",
+        "before": [
+          {
+            "periodStartDate": "2025-01-01",
+            "periodEndDate": "2025-12-31",
+            "statementReceivedDate": "2026-06-01"
+          },
+          false
+        ],
+        "at": [
+          {
+            "periodStartDate": "2025-01-01",
+            "periodEndDate": "2026-01-01",
+            "statementReceivedDate": "2026-06-01"
+          },
+          false
+        ],
+        "after": [
+          {
+            "periodStartDate": "2025-01-01",
+            "periodEndDate": "2026-01-02",
+            "statementReceivedDate": "2026-06-01"
+          },
+          true
+        ]
+      },
+      "guthabenLateBoundary": {
+        "basis": "BGB-556-GUTHABEN-VS-NACHZAHLUNG: When late, negative credit remains refundable while positive balance becomes 0",
+        "field": "billedBalanceEur",
+        "outputId": "enforceableLandlordClaimCents",
+        "evaluationDate": "2026-06-01",
+        "before": [
+          {
+            "statementReceivedDate": "2027-01-05",
+            "billedBalanceEur": "-0.01"
+          },
+          -1
+        ],
+        "at": [
+          {
+            "statementReceivedDate": "2027-01-05",
+            "billedBalanceEur": "0.00"
+          },
+          0
+        ],
+        "after": [
+          {
+            "statementReceivedDate": "2027-01-05",
+            "billedBalanceEur": "0.01"
+          },
+          0
+        ]
+      }
+    }
+  }
+}

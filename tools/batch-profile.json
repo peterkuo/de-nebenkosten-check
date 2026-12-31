@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "DE-NBK-AMOUNT-001: Signed EUR cents (dot decimal, no grouping) rejecting comma inflation and malformed input",
+      "regional": true
+    },
+    "billedBalanceField": {
+      "kind": "field",
+      "basis": "DE-NBK-FIELD-BAL-001: Invalid billedBalanceEur retracts enforceableLandlordClaimCents and recovers cleanly",
+      "regional": true
+    },
+    "periodStartField": {
+      "kind": "field",
+      "basis": "DE-NEBENKOSTEN-CHECK-P1-001: Inverted or empty billing period retracts enforceableLandlordClaimCents and recovers cleanly",
+      "regional": true
+    },
+    "receivedDateField": {
+      "kind": "field",
+      "basis": "DE-NEBENKOSTEN-CHECK-P1-002: Missing, invalid, or pre-periodEnd receipt date retracts deadline verdict",
+      "regional": true
+    },
+    "landlordDeadline12Mo": {
+      "kind": "boundary",
+      "basis": "BGB-556-ABS3-DEADLINE: 2025-12-31 period ends landlord preclusion deadline on 2026-12-31 (Thursday)",
+      "regional": true
+    },
+    "weekendShift193Bgb": {
+      "kind": "boundary",
+      "basis": "BGB-193-SUNDAY-SHIFT: 2026-01-31 + 12 months = 2027-01-31 (Sunday) shifts to Monday 2027-02-01",
+      "regional": true
+    },
+    "periodMax12Mo": {
+      "kind": "boundary",
+      "basis": "BGB-556-ABS3-S1-MAX12M: Billing period cannot exceed 12 months",
+      "regional": true
+    },
+    "guthabenLateBoundary": {
+      "kind": "boundary",
+      "basis": "BGB-556-GUTHABEN-VS-NACHZAHLUNG: When late, negative credit remains refundable while positive balance becomes 0",
+      "regional": true
+    }
+  }
+}

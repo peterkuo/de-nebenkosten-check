@@ -1,5 +1,28 @@
 'use strict';
 
+// Single-repo self-contained calculator-kit runtime & descriptor binding (R236 / R254 / R274).
+const CalcKit = typeof CalculatorKit !== 'undefined'
+  ? CalculatorKit
+  : (typeof require === 'function' ? require('./calc-kit.js') : null);
+const CalcDescriptor = typeof CalculatorDescriptor !== 'undefined'
+  ? CalculatorDescriptor
+  : (typeof require === 'function' ? require('./calc-descriptor.js') : null);
+
+if (!CalcKit || !CalcDescriptor) {
+  throw new Error('calculator-kit runtime or descriptor failed to load');
+}
+
+const LAW_META = Object.freeze({
+  ...CalcDescriptor.LAW_META,
+  region: 'DE',
+  taxYear: 2026,
+  effectiveFrom: '2026-01-01',
+  reviewDue: '2027-01-15',
+  authority: 'BMJ Germany — Gesetze im Internet (BGB § 556 & BetrKV)',
+  officialUrl: 'https://www.gesetze-im-internet.de/bgb/__556.html'
+});
+const calcEngine = CalcKit.createCalculatorEngine(CalcDescriptor);
+
 const el = id => document.getElementById(id);
 const langStorageKey = 'de-nebenkosten-check.language';
 const stateStorageKey = 'de-nebenkosten-check.state.v1';
@@ -65,27 +88,71 @@ function defaultState() {
 
 let state = loadState();
 
+function parseBalanceCentsStrict(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { status: 'missing', value: 0n };
+  }
+  return CalcKit.parseStrictInputNumber(String(raw), {
+    digits: 2,
+    decimal: '.',
+    group: ',',
+    allowGrouping: false,
+    signed: true,
+    min: -10000000000n,
+    max: 10000000000n
+  });
+}
+
+function parseItemAmountCentsStrict(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { status: 'missing', value: null };
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0) return { status: 'invalid', value: null };
+    try {
+      const minor = CalcKit.roundMajorNumberToMinorBigInt(raw, 2, 'HALF_UP');
+      if (minor > 10000000000n) return { status: 'outOfRange', value: null };
+      return { status: 'ok', value: minor };
+    } catch {
+      return { status: 'invalid', value: null };
+    }
+  }
+  return CalcKit.parseStrictInputNumber(String(raw), {
+    digits: 2,
+    decimal: '.',
+    group: ',',
+    allowGrouping: false,
+    signed: false,
+    min: 0n,
+    max: 10000000000n
+  });
+}
+
 function sanitizeState(raw) {
   const base = defaultState();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
-  const isDate = v => typeof v === 'string' && (/^\d{4}-\d{2}-\d{2}$/.test(v) || v === '');
+  const isDate = v => typeof v === 'string' && (v === '' || CalcKit.parseStrictIsoDate(v).status === 'ok');
   if (isDate(raw.periodStart)) base.periodStart = raw.periodStart;
   if (isDate(raw.periodEnd)) base.periodEnd = raw.periodEnd;
   if (isDate(raw.receivedDate)) base.receivedDate = raw.receivedDate;
   if (typeof raw.claimedBalance === 'string' || typeof raw.claimedBalance === 'number') {
     const s = String(raw.claimedBalance).trim();
-    if (s === '' || Number.isFinite(Number(s))) base.claimedBalance = s;
+    if (s === '') base.claimedBalance = '';
+    else if (parseBalanceCentsStrict(s).status === 'ok') base.claimedBalance = s;
   }
   if (Array.isArray(raw.items)) {
     base.items = raw.items
-      .filter(it => it && typeof it === 'object' && typeof it.name === 'string' && Number.isFinite(Number(it.amount)) && Number(it.amount) >= 0)
+      .filter(it => it && typeof it === 'object' && typeof it.name === 'string' && parseItemAmountCentsStrict(it.amount).status === 'ok')
       .slice(0, 100)
-      .map(it => ({
-        id: String(it.id || Math.random().toString(36).slice(2, 10)),
-        name: it.name.slice(0, 120),
-        amount: Math.round(Number(it.amount) * 100) / 100,
-        status: ['auto', 'non_transferable', 'check_required', 'transferable'].includes(it.status) ? it.status : 'auto'
-      }));
+      .map(it => {
+        const cents = parseItemAmountCentsStrict(it.amount).value;
+        return {
+          id: String(it.id || Math.random().toString(36).slice(2, 10)),
+          name: it.name.slice(0, 120),
+          amount: Number(CalcKit.formatMinorToDecimalString(cents, 2, '.')),
+          status: ['auto', 'non_transferable', 'check_required', 'transferable'].includes(it.status) ? it.status : 'auto'
+        };
+      });
   }
   for (const k of ['tenantName', 'tenantAddress', 'landlordName', 'landlordAddress', 'propertyAddress']) {
     if (typeof raw[k] === 'string') base[k] = raw[k].slice(0, 140);
@@ -146,13 +213,12 @@ function formatMsg(template, vars = {}) {
   return out;
 }
 
-// Pure date math (UTC date components to avoid timezone shifts)
+// Pure UTC date helpers (exact round-trip validated via CalcKit.parseStrictIsoDate)
 function parseDateParts(iso) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return null;
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
-  return { y, m, d, ms: dt.getTime(), day: dt.getUTCDay() };
+  const res = CalcKit.parseStrictIsoDate(iso);
+  if (res.status !== 'ok') return null;
+  const v = res.value;
+  return { y: v.year, m: v.month, d: v.day, ms: v.dayIndex * 86400_000, day: v.weekday };
 }
 
 function addMonthsIso(iso, months) {
@@ -177,9 +243,25 @@ function formatDeDate(iso) {
   return String(p.d).padStart(2, '0') + '.' + String(p.m).padStart(2, '0') + '.' + p.y;
 }
 
-function formatEur(num) {
-  const n = Number.isFinite(num) ? num : 0;
-  return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+function formatEurBigInt(centsBigInt) {
+  return CalcKit.formatMinorCurrencyBigInt(centsBigInt, {
+    digits: 2,
+    decimal: ',',
+    group: '.',
+    symbol: '€',
+    symbolPosition: 'suffix',
+    space: ' '
+  });
+}
+
+function formatEur(numOrCents) {
+  if (typeof numOrCents === 'bigint') return formatEurBigInt(numOrCents);
+  const n = Number.isFinite(numOrCents) ? numOrCents : 0;
+  return formatEurBigInt(CalcKit.roundMajorNumberToMinorBigInt(n, 2, 'HALF_UP'));
+}
+
+function centsToNumber(cents) {
+  return Number(CalcKit.formatMinorToDecimalString(cents, 2, '.'));
 }
 
 function todayIso() {
@@ -240,74 +322,140 @@ function classifyPosition(name, forcedStatus = 'auto', periodEnd = '') {
 }
 
 function evaluateAudit() {
-  const claimedNum = state.claimedBalance === '' ? 0 : Number(state.claimedBalance);
-  const hasClaimed = state.claimedBalance !== '' && Number.isFinite(claimedNum);
+  const balanceInputNode = el('claimedBalance');
+  const badBalanceInput = Boolean(balanceInputNode?.validity?.badInput);
+  const parsedBalance = badBalanceInput
+    ? { status: 'invalid', value: null }
+    : parseBalanceCentsStrict(state.claimedBalance);
+  const hasClaimed = state.claimedBalance !== '' && !badBalanceInput && parsedBalance.status === 'ok';
+  const claimedCents = parsedBalance.status === 'ok' ? parsedBalance.value : 0n;
 
-  const startParts = parseDateParts(state.periodStart);
-  const endParts = parseDateParts(state.periodEnd);
-  const recParts = parseDateParts(state.receivedDate);
+  const classifiedItems = state.items.map(it => {
+    const parsedItem = parseItemAmountCentsStrict(it.amount);
+    const amountCents = parsedItem.status === 'ok' ? parsedItem.value : 0n;
+    return {
+      ...it,
+      amountCents,
+      ...classifyPosition(it.name, it.status, state.periodEnd)
+    };
+  });
 
+  const invalidItems = classifiedItems.filter(it => it.effectiveStatus === 'non_transferable');
+  const checkItems = classifiedItems.filter(it => it.effectiveStatus === 'check_required');
+  const invalidSumCents = invalidItems.reduce((acc, it) => acc + it.amountCents, 0n);
+  const checkSumCents = checkItems.reduce((acc, it) => acc + it.amountCents, 0n);
+  const nonAllocStr = CalcKit.formatMinorToDecimalString(invalidSumCents, 2, '.');
+  const balanceStr = badBalanceInput
+    ? 'invalid'
+    : (state.claimedBalance === '' ? '0.00' : String(state.claimedBalance).trim());
+
+  const startParsed = CalcKit.parseStrictIsoDate(state.periodStart);
+  const endParsed = CalcKit.parseStrictIsoDate(state.periodEnd);
+  const recParsed = CalcKit.parseStrictIsoDate(state.receivedDate);
+
+  const periodInvalid = startParsed.status !== 'ok' || endParsed.status !== 'ok' ||
+    startParsed.value.dayIndex > endParsed.value.dayIndex;
+  const balanceInvalid = badBalanceInput || (state.claimedBalance !== '' && parsedBalance.status !== 'ok');
+  const hasReceived = state.receivedDate !== '';
+  const receivedInvalid = hasReceived && (
+    recParsed.status !== 'ok' ||
+    (endParsed.status === 'ok' && recParsed.value.dayIndex < endParsed.value.dayIndex)
+  );
+
+  // Full deterministic evaluation through the single-repo calculator-kit DAG engine.
+  let engineResult = null;
   let periodTooLong = false;
-  if (startParts && endParts) {
-    const maxEnd = addMonthsIso(state.periodStart, 12);
-    if (endParts.ms > parseDateParts(maxEnd).ms) periodTooLong = true;
-  }
-
   let rawDeadline = null;
   let effectiveDeadline = null;
   let weekendShifted = false;
   let isLate = false;
   let tenantDeadline = null;
   let tenantWindowOpen = null;
+  let adjustedBeforeExpiryCents = claimedCents - invalidSumCents;
+  let expiredClaimReductionCents = 0n;
+  let adjustedBalanceCents = adjustedBeforeExpiryCents;
+  let actionsAllowed = false;
+  let errorField = null;
+  let snapshot = null;
 
-  if (endParts) {
+  if (periodInvalid) {
+    actionsAllowed = false;
+    errorField = 'periodStartDate';
+  } else if (balanceInvalid) {
+    actionsAllowed = false;
+    errorField = 'billedBalanceEur';
+  } else if (receivedInvalid) {
+    actionsAllowed = false;
+    errorField = 'statementReceivedDate';
+  } else if (hasReceived) {
+    engineResult = calcEngine.evaluate({
+      periodStartDate: state.periodStart,
+      periodEndDate: state.periodEnd,
+      statementReceivedDate: state.receivedDate,
+      billedBalanceEur: balanceStr,
+      nonAllocableCostsBilledEur: nonAllocStr
+    }, {
+      evaluationDate: LAW_META.effectiveFrom
+    });
+    actionsAllowed = engineResult.actionsAllowed;
+    errorField = engineResult.errorField;
+    snapshot = engineResult.snapshot;
+    if (engineResult.actionsAllowed && snapshot) {
+      const o = snapshot.outputs;
+      periodTooLong = Boolean(o.periodTooLong);
+      rawDeadline = addDaysIso(state.periodEnd, Number(o.rawDeadlineDaysDelta));
+      effectiveDeadline = addDaysIso(state.periodEnd, Number(o.effectiveDeadlineDaysDelta));
+      weekendShifted = Number(o.weekendShiftDays) > 0;
+      isLate = Boolean(o.isLate);
+      tenantDeadline = addDaysIso(state.receivedDate, Number(o.tenantWindowDaysDelta));
+      const todayParts = parseDateParts(todayIso());
+      const tdlParts = parseDateParts(tenantDeadline);
+      tenantWindowOpen = (todayParts && tdlParts) ? todayParts.ms <= tdlParts.ms : null;
+      adjustedBeforeExpiryCents = o.adjustedBalanceCents;
+      expiredClaimReductionCents = o.expiredClaimReductionCents;
+      adjustedBalanceCents = o.enforceableLandlordClaimCents;
+    }
+  } else {
+    // Missing receipt date (DE-NEBENKOSTEN-CHECK-P1-002):
+    // NEVER infer on-time delivery! Evaluate period span only via engine when a probe receipt date is omitted.
+    const periodSpan = CalcKit.computeCompletedTenure(state.periodStart, state.periodEnd, { feb29Policy: 'feb28' });
+    if (periodSpan.status === 'ok') {
+      const t = periodSpan.value;
+      periodTooLong = t.fullMonths > 12n || (t.fullMonths === 12n && t.remDays > 0n);
+    }
     rawDeadline = addMonthsIso(state.periodEnd, 12);
     const dlParts = parseDateParts(rawDeadline);
-    if (dlParts.day === 6) {
+    if (dlParts?.day === 6) {
       effectiveDeadline = addDaysIso(rawDeadline, 2);
       weekendShifted = true;
-    } else if (dlParts.day === 0) {
+    } else if (dlParts?.day === 0) {
       effectiveDeadline = addDaysIso(rawDeadline, 1);
       weekendShifted = true;
     } else {
       effectiveDeadline = rawDeadline;
     }
-    if (recParts) {
-      isLate = recParts.ms > parseDateParts(effectiveDeadline).ms;
-    }
-  }
-
-  if (recParts) {
-    tenantDeadline = addMonthsIso(state.receivedDate, 12);
-    const todayMs = parseDateParts(todayIso()).ms;
-    tenantWindowOpen = todayMs <= parseDateParts(tenantDeadline).ms;
-  }
-
-  const classifiedItems = state.items.map(it => ({
-    ...it,
-    ...classifyPosition(it.name, it.status, state.periodEnd)
-  }));
-
-  const invalidItems = classifiedItems.filter(it => it.effectiveStatus === 'non_transferable');
-  const checkItems = classifiedItems.filter(it => it.effectiveStatus === 'check_required');
-  const invalidSum = Math.round(invalidItems.reduce((acc, it) => acc + it.amount, 0) * 100) / 100;
-  const checkSum = Math.round(checkItems.reduce((acc, it) => acc + it.amount, 0) * 100) / 100;
-
-  let expiredClaimReduction = 0;
-  if (isLate && claimedNum > 0) {
-    expiredClaimReduction = claimedNum;
-  }
-
-  let adjustedBalance = claimedNum;
-  if (isLate && claimedNum > 0) {
-    adjustedBalance = 0;
-  } else {
-    adjustedBalance = Math.round((claimedNum - invalidSum) * 100) / 100;
+    isLate = false;
+    expiredClaimReductionCents = 0n;
+    adjustedBalanceCents = claimedCents - invalidSumCents;
+    actionsAllowed = true;
   }
 
   return {
     hasClaimed,
-    claimedNum,
+    hasReceived,
+    periodInvalid,
+    balanceInvalid,
+    receivedInvalid,
+    actionsAllowed,
+    errorField,
+    snapshot,
+    claimedCents,
+    invalidSumCents,
+    checkSumCents,
+    adjustedBeforeExpiryCents,
+    expiredClaimReductionCents,
+    adjustedBalanceCents,
+    claimedNum: centsToNumber(claimedCents),
     periodTooLong,
     rawDeadline,
     effectiveDeadline,
@@ -318,14 +466,15 @@ function evaluateAudit() {
     classifiedItems,
     invalidItems,
     checkItems,
-    invalidSum,
-    checkSum,
-    expiredClaimReduction,
-    adjustedBalance
+    invalidSum: centsToNumber(invalidSumCents),
+    checkSum: centsToNumber(checkSumCents),
+    expiredClaimReduction: centsToNumber(expiredClaimReductionCents),
+    adjustedBalance: centsToNumber(adjustedBalanceCents)
   };
 }
 
 function buildWiderspruchLetter(audit) {
+  if (!audit.actionsAllowed) return '';
   const periodLabel = (state.periodStart && state.periodEnd)
     ? `${formatDeDate(state.periodStart)} bis ${formatDeDate(state.periodEnd)}`
     : '[Abrechnungszeitraum]';
@@ -350,10 +499,10 @@ function buildWiderspruchLetter(audit) {
   lines.push('');
   lines.push(`gegen Ihre am ${receivedLabel} zugegangene Betriebskostenabrechnung für den Zeitraum ${periodLabel} lege ich hiermit form- und fristgerecht Widerspruch ein (§ 556 Abs. 3 Satz 5 BGB).`);
 
-  if (audit.isLate && audit.claimedNum > 0) {
+  if (audit.hasReceived && audit.isLate && audit.claimedCents > 0n) {
     lines.push('');
-    lines.push(`1. Verfristung der Nachforderung (§ 556 Abs. 3 Satz 2–3 BGB):`);
-    lines.push(`Die gesetzliche Abrechnungsfrist von 12 Monaten nach Ende des Abrechnungszeitraums endete am ${formatDeDate(audit.effectiveDeadline)}. Da die Abrechnung erst am ${receivedLabel} zuging, ist die Geltendmachung der Nachforderung von ${formatEur(audit.claimedNum)} gemäß § 556 Abs. 3 Satz 3 BGB ausgeschlossen.`);
+    lines.push('1. Verfristung der Nachforderung (§ 556 Abs. 3 Satz 2–3 BGB):');
+    lines.push(`Die gesetzliche Abrechnungsfrist von 12 Monaten nach Ende des Abrechnungszeitraums endete am ${formatDeDate(audit.effectiveDeadline)}. Da die Abrechnung erst am ${receivedLabel} zuging, ist die Geltendmachung der Nachforderung von ${formatEurBigInt(audit.claimedCents)} gemäß § 556 Abs. 3 Satz 3 BGB ausgeschlossen.`);
   }
 
   if (audit.periodTooLong) {
@@ -362,20 +511,21 @@ function buildWiderspruchLetter(audit) {
   }
 
   if (audit.invalidItems.length > 0) {
+    const showPrecludedFirst = audit.hasReceived && audit.isLate && audit.claimedCents > 0n;
     lines.push('');
-    lines.push(`${audit.isLate && audit.claimedNum > 0 ? '2.' : '1.'} Nicht umlagefähige Kostenpositionen (§ 1 Abs. 2, § 2 BetrKV):`);
+    lines.push(`${showPrecludedFirst ? '2.' : '1.'} Nicht umlagefähige Kostenpositionen (§ 1 Abs. 2, § 2 BetrKV):`);
     lines.push('Folgende in der Abrechnung enthaltene Positionen sind gesetzlich nicht auf Mieter umlagefähig und sind herauszurechnen:');
     for (const it of audit.invalidItems) {
-      lines.push(`- ${it.name}: ${formatEur(it.amount)} (${it.paragraph})`);
+      lines.push(`- ${it.name}: ${formatEurBigInt(it.amountCents)} (${it.paragraph})`);
     }
-    lines.push(`Summe der unzulässigen Positionen: ${formatEur(audit.invalidSum)}`);
+    lines.push(`Summe der unzulässigen Positionen: ${formatEurBigInt(audit.invalidSumCents)}`);
   }
 
   if (audit.checkItems.length > 0) {
     lines.push('');
     lines.push('Weiterhin bitte ich um Nachweis und Erläuterung der Umlagefähigkeit bzw. mietvertraglichen Vereinbarung für folgende Positionen:');
     for (const it of audit.checkItems) {
-      lines.push(`- ${it.name}: ${formatEur(it.amount)} (${it.paragraph})`);
+      lines.push(`- ${it.name}: ${formatEurBigInt(it.amountCents)} (${it.paragraph})`);
     }
   }
 
@@ -384,7 +534,7 @@ function buildWiderspruchLetter(audit) {
 
   if (audit.hasClaimed) {
     lines.push('');
-    lines.push(`Nach vorläufiger Prüfung ergibt sich ein bereinigter Betrag von ${formatEur(audit.adjustedBalance)}.`);
+    lines.push(`Nach vorläufiger Prüfung ergibt sich ein bereinigter Betrag von ${formatEurBigInt(audit.adjustedBalanceCents)}.`);
   }
 
   if (state.paidUnderReserve) {
@@ -402,19 +552,72 @@ function buildWiderspruchLetter(audit) {
   return lines.join('\n');
 }
 
+function updateReviewBanner(t) {
+  const banner = el('lawReviewBanner');
+  if (!banner) return;
+  const status = CalcKit.checkLawReviewDue(LAW_META);
+  if (status.due) {
+    banner.textContent = formatMsg(t.lawReviewNotice, {
+      taxYear: LAW_META.taxYear,
+      reviewDue: LAW_META.reviewDue
+    });
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+    banner.textContent = '';
+  }
+}
+
+function applySuspensionState(audit, t) {
+  const pWarn = el('periodWarning');
+  const rWarn = el('receivedWarning');
+  const bWarn = el('balanceWarning');
+  if (pWarn) {
+    pWarn.hidden = !audit.periodInvalid;
+    pWarn.textContent = audit.periodInvalid ? t.periodInvertedWarning : '';
+  }
+  if (rWarn) {
+    rWarn.hidden = !audit.receivedInvalid;
+    rWarn.textContent = audit.receivedInvalid ? t.receivedBeforeEndWarning : '';
+  }
+  if (bWarn) {
+    bWarn.hidden = !audit.balanceInvalid;
+    bWarn.textContent = audit.balanceInvalid ? t.invalidBalanceWarning : '';
+  }
+
+  const pStartEl = el('periodStart');
+  const pEndEl = el('periodEnd');
+  const recEl = el('receivedDate');
+  const balEl = el('claimedBalance');
+  pStartEl?.setAttribute('aria-invalid', String(audit.periodInvalid));
+  pEndEl?.setAttribute('aria-invalid', String(audit.periodInvalid));
+  recEl?.setAttribute('aria-invalid', String(audit.receivedInvalid));
+  balEl?.setAttribute('aria-invalid', String(audit.balanceInvalid));
+
+  const suspended = !audit.actionsAllowed;
+  for (const id of ['copyLetter', 'downloadLetter', 'shareSummary']) {
+    const btn = el(id);
+    if (btn) btn.disabled = suspended;
+  }
+}
+
 function renderAll() {
   const t = tDict();
+  updateReviewBanner(t);
   const audit = evaluateAudit();
 
   // Sync inputs if needed without disrupting active focus
   const syncInput = (id, val) => {
     const node = el(id);
+    if (!node) return;
     if (document.activeElement !== node && node.value !== val) node.value = val;
   };
   syncInput('periodStart', state.periodStart);
   syncInput('periodEnd', state.periodEnd);
   syncInput('receivedDate', state.receivedDate);
-  syncInput('claimedBalance', state.claimedBalance);
+  if (!el('claimedBalance')?.validity?.badInput) {
+    syncInput('claimedBalance', state.claimedBalance);
+  }
   syncInput('tenantName', state.tenantName);
   syncInput('tenantAddress', state.tenantAddress);
   syncInput('landlordName', state.landlordName);
@@ -422,19 +625,24 @@ function renderAll() {
   syncInput('propertyAddress', state.propertyAddress);
   el('paidUnderReserve').checked = Boolean(state.paidUnderReserve);
 
+  applySuspensionState(audit, t);
+
   // Deadline quick hint
   const dh = el('deadlineQuickHint');
   dh.className = 'inline-notice';
-  if (!state.periodEnd) {
+  if (audit.periodInvalid) {
+    dh.textContent = t.periodInvertedWarning;
+    dh.classList.add('is-late');
+  } else if (audit.receivedInvalid) {
+    dh.textContent = t.receivedBeforeEndWarning;
+    dh.classList.add('is-late');
+  } else if (!state.periodEnd) {
     dh.textContent = t.deadlineHintEmpty;
   } else if (audit.periodTooLong) {
     dh.textContent = t.periodTooLongHint;
     dh.classList.add('is-warn');
-  } else if (!state.receivedDate) {
-    dh.textContent = formatMsg(t.deadlineHintOk, {
-      deadline: formatDeDate(audit.effectiveDeadline),
-      tenantDeadline: '—'
-    });
+  } else if (!audit.hasReceived) {
+    dh.textContent = t.deadlineHintEmpty;
   } else if (audit.isLate) {
     dh.textContent = formatMsg(t.deadlineHintLate, {
       deadline: formatDeDate(audit.effectiveDeadline),
@@ -504,7 +712,7 @@ function renderAll() {
     const amt = document.createElement('span');
     amt.className = 'item-amount';
     amt.dir = 'ltr';
-    amt.textContent = formatEur(item.amount);
+    amt.textContent = formatEurBigInt(item.amountCents);
 
     const rm = document.createElement('button');
     rm.type = 'button';
@@ -532,16 +740,35 @@ function renderAll() {
     list.append(li);
   }
 
-  // Ledger & Verdict
-  el('sumClaimed').textContent = formatEur(audit.claimedNum);
-  el('sumInvalid').textContent = audit.invalidSum > 0 ? '−' + formatEur(audit.invalidSum) : formatEur(0);
-  el('sumExpired').textContent = audit.expiredClaimReduction > 0 ? '−' + formatEur(audit.expiredClaimReduction) : formatEur(0);
-  el('sumAdjusted').textContent = formatEur(audit.adjustedBalance);
-
+  // Ledger & Verdict (retract derived outputs when invalid!)
   const vBadge = el('verdictBadge');
   const vText = el('verdictText');
+  const fList = el('findingsList');
+  fList.replaceChildren();
+
+  if (!audit.actionsAllowed) {
+    el('sumClaimed').textContent = audit.balanceInvalid ? '—' : formatEurBigInt(audit.claimedCents);
+    el('sumInvalid').textContent = audit.invalidSumCents > 0n ? '−' + formatEurBigInt(audit.invalidSumCents) : formatEurBigInt(0n);
+    el('sumExpired').textContent = '—';
+    el('sumAdjusted').textContent = '—';
+    vBadge.className = 'status-badge invalid';
+    vBadge.textContent = t.badgeInvalid;
+    vText.textContent = audit.periodInvalid
+      ? t.periodInvertedWarning
+      : (audit.receivedInvalid ? t.receivedBeforeEndWarning : t.invalidBalanceWarning);
+    if (!state.letterCustomEdited) {
+      el('letterPreview').value = '';
+    }
+    return;
+  }
+
+  el('sumClaimed').textContent = formatEurBigInt(audit.claimedCents);
+  el('sumInvalid').textContent = audit.invalidSumCents > 0n ? '−' + formatEurBigInt(audit.invalidSumCents) : formatEurBigInt(0n);
+  el('sumExpired').textContent = audit.expiredClaimReductionCents > 0n ? '−' + formatEurBigInt(audit.expiredClaimReductionCents) : formatEurBigInt(0n);
+  el('sumAdjusted').textContent = formatEurBigInt(audit.adjustedBalanceCents);
+
   vBadge.className = 'status-badge';
-  if (audit.isLate && audit.claimedNum > 0) {
+  if (audit.hasReceived && audit.isLate && audit.claimedCents > 0n) {
     vBadge.classList.add('invalid');
     vBadge.textContent = t.badgeInvalid;
     vText.textContent = t.verdictLate;
@@ -553,7 +780,7 @@ function renderAll() {
     vBadge.classList.add('check');
     vBadge.textContent = t.badgeCheck;
     vText.textContent = t.verdictCheck;
-  } else if (state.receivedDate || state.items.length > 0 || audit.hasClaimed) {
+  } else if (audit.hasReceived || state.items.length > 0 || audit.hasClaimed) {
     vBadge.classList.add('valid');
     vBadge.textContent = t.badgeValid;
     vText.textContent = t.verdictOk;
@@ -564,28 +791,26 @@ function renderAll() {
   }
 
   // Findings bullets
-  const fList = el('findingsList');
-  fList.replaceChildren();
   const findings = [];
   if (audit.periodTooLong) {
     findings.push({ cls: 'finding-warn', text: t.findingPeriodLong });
   }
-  if (audit.isLate) {
-    if (audit.claimedNum >= 0) {
+  if (audit.hasReceived && audit.isLate) {
+    if (audit.claimedCents > 0n && audit.adjustedBeforeExpiryCents >= 0n) {
       findings.push({
         cls: 'finding-danger',
         text: formatMsg(t.findingLateNachforderung, {
           received: formatDeDate(state.receivedDate),
           deadline: formatDeDate(audit.effectiveDeadline),
-          amount: formatEur(audit.claimedNum)
+          amount: formatEurBigInt(audit.expiredClaimReductionCents > 0n ? audit.expiredClaimReductionCents : audit.claimedCents)
         })
       });
-    } else {
+    } else if (audit.adjustedBeforeExpiryCents < 0n) {
       findings.push({
         cls: 'finding-ok',
         text: formatMsg(t.findingLateCredit, {
           deadline: formatDeDate(audit.effectiveDeadline),
-          amount: formatEur(Math.abs(audit.claimedNum))
+          amount: formatEurBigInt(-audit.adjustedBeforeExpiryCents)
         })
       });
     }
@@ -593,13 +818,13 @@ function renderAll() {
   if (audit.invalidItems.length > 0) {
     findings.push({
       cls: 'finding-danger',
-      text: formatMsg(t.findingInvalidSum, { count: audit.invalidItems.length, amount: formatEur(audit.invalidSum) })
+      text: formatMsg(t.findingInvalidSum, { count: audit.invalidItems.length, amount: formatEurBigInt(audit.invalidSumCents) })
     });
   }
   if (audit.checkItems.length > 0) {
     findings.push({
       cls: 'finding-warn',
-      text: formatMsg(t.findingCheckSum, { count: audit.checkItems.length, amount: formatEur(audit.checkSum) })
+      text: formatMsg(t.findingCheckSum, { count: audit.checkItems.length, amount: formatEurBigInt(audit.checkSumCents) })
     });
   }
   if (audit.tenantDeadline) {
@@ -613,8 +838,8 @@ function renderAll() {
   }
   if (!findings.length) {
     findings.push({
-      cls: (state.receivedDate || state.items.length || audit.hasClaimed) ? 'finding-ok' : '',
-      text: (state.receivedDate || state.items.length || audit.hasClaimed) ? t.findingNoIssues : t.findingsEmpty
+      cls: (audit.hasReceived || state.items.length || audit.hasClaimed) ? 'finding-ok' : '',
+      text: (audit.hasReceived || state.items.length || audit.hasClaimed) ? t.findingNoIssues : t.findingsEmpty
     });
   }
   for (const f of findings) {
@@ -719,16 +944,16 @@ el('itemStatus').addEventListener('change', renderAll);
 
 function addLineItem(name, amount, status) {
   const cleanName = String(name || '').trim().slice(0, 120);
-  const num = Number(amount);
+  const parsed = parseItemAmountCentsStrict(amount);
   const t = tDict();
-  if (!cleanName || !Number.isFinite(num) || num < 0) {
+  if (!cleanName || parsed.status !== 'ok') {
     showToast(t.invalidItem);
     return false;
   }
   state.items.push({
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     name: cleanName,
-    amount: Math.round(num * 100) / 100,
+    amount: Number(CalcKit.formatMinorToDecimalString(parsed.value, 2, '.')),
     status: status || 'auto'
   });
   state.letterCustomEdited = false;
@@ -766,8 +991,9 @@ const chipConfigs = [
 for (const [id, nameKey, defaultAmt, status] of chipConfigs) {
   el(id).onclick = () => {
     const t = tDict();
-    const typedAmt = Number(el('itemAmount').value);
-    const amt = el('itemAmount').value !== '' && Number.isFinite(typedAmt) && typedAmt >= 0 ? typedAmt : defaultAmt;
+    const typedRaw = el('itemAmount').value;
+    const typedParsed = parseItemAmountCentsStrict(typedRaw);
+    const amt = typedParsed.status === 'ok' ? typedRaw : String(defaultAmt);
     addLineItem(t[nameKey], amt, status);
   };
 }
@@ -802,6 +1028,7 @@ el('loadSample').onclick = () => {
 el('reset').onclick = () => {
   undoSnapshot = cloneState(state);
   state = defaultState();
+  clearCopyFallback();
   saveState();
   renderAll();
   showToast(tDict().resetDone, {
@@ -817,7 +1044,27 @@ el('reset').onclick = () => {
   });
 };
 
-// Copy, Download .txt, and Non-PII Share (R053 + R102)
+// Copy with read-only selectable fallback (POCKET-OMR-P1-001), Download .txt, and Non-PII Share (R053 + R102)
+function clearCopyFallback() {
+  const box = el('copyFallbackBox');
+  const ta = el('copyFallbackText');
+  if (ta) ta.value = '';
+  if (box) box.hidden = true;
+}
+
+const copyFallbackClose = el('copyFallbackClose');
+if (copyFallbackClose) copyFallbackClose.onclick = clearCopyFallback;
+
+function showCopyFallback(text) {
+  const box = el('copyFallbackBox');
+  const ta = el('copyFallbackText');
+  if (!box || !ta) return;
+  ta.value = String(text ?? '');
+  box.hidden = false;
+  ta.focus?.();
+  ta.select?.();
+}
+
 function fallbackCopyText(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
@@ -837,23 +1084,30 @@ async function copyToClipboard(text, successMsg) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
+      clearCopyFallback();
       showToast(successMsg);
       return true;
     } catch {}
   }
   if (fallbackCopyText(text)) {
+    clearCopyFallback();
     showToast(successMsg);
     return true;
   }
+  showCopyFallback(text);
   showToast(t.copyFailed);
   return false;
 }
 
 el('copyLetter').onclick = () => {
+  const audit = evaluateAudit();
+  if (!audit.actionsAllowed) return;
   copyToClipboard(el('letterPreview').value, tDict().letterCopied);
 };
 
 el('downloadLetter').onclick = () => {
+  const audit = evaluateAudit();
+  if (!audit.actionsAllowed) return;
   const content = el('letterPreview').value;
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -869,15 +1123,16 @@ el('downloadLetter').onclick = () => {
 el('shareSummary').onclick = async () => {
   const t = tDict();
   const audit = evaluateAudit();
+  if (!audit.actionsAllowed) return;
   const parts = [];
-  if (audit.isLate && audit.claimedNum > 0) {
-    parts.push(`${t.verdictLate} (${formatEur(audit.claimedNum)})`);
+  if (audit.hasReceived && audit.isLate && audit.adjustedBeforeExpiryCents > 0n) {
+    parts.push(`${t.verdictLate} (${formatEurBigInt(audit.expiredClaimReductionCents)})`);
   }
   if (audit.invalidItems.length > 0) {
-    parts.push(`${audit.invalidItems.length}× BetrKV (${formatEur(audit.invalidSum)})`);
+    parts.push(`${audit.invalidItems.length}× BetrKV (${formatEurBigInt(audit.invalidSumCents)})`);
   }
   if (!parts.length) {
-    parts.push(`${t.ledgerAdjusted}: ${formatEur(audit.adjustedBalance)}`);
+    parts.push(`${t.ledgerAdjusted}: ${formatEurBigInt(audit.adjustedBalanceCents)}`);
   }
   const summaryText = formatMsg(t.shareText, { summary: parts.join(' · ') });
   const shareUrl = 'https://peterkuo.github.io/de-nebenkosten-check/';
